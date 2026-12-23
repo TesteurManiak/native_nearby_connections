@@ -1,0 +1,4 @@
+**/gen/** linguist-generated=true
+*.g.dart linguist-generated=true
+*.g.jni.dart linguist-generated=true
+*.g.kt linguist-generated=true
