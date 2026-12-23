@@ -1,0 +1,101 @@
+name: Regenerate Pigeon
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - pubspec.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: regenerate-pigeon
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.diff.outputs.should_run }}
+      pigeon_version: ${{ steps.diff.outputs.pigeon_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if pigeon was bumped
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          PIGEON_VERSION=$(sed -nE "s/^[[:space:]]*pigeon:[[:space:]]*['\"]?([^'\"[:space:]]+)['\"]?.*/\1/p" pubspec.yaml | head -n 1)
+          echo "pigeon_version=${PIGEON_VERSION}" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            COMPARE_RANGE="HEAD~1..HEAD"
+          else
+            COMPARE_RANGE="${BEFORE_SHA}..${AFTER_SHA}"
+          fi
+
+          if git diff "$COMPARE_RANGE" -- pubspec.yaml | grep -Eq '^[+-][[:space:]]*pigeon:'; then
+            echo "Detected pigeon update in pubspec.yaml (${PIGEON_VERSION})."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No pigeon update detected in pubspec.yaml."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  regenerate:
+    needs: check
+    if: needs.check.outputs.should_run == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          (cd example && flutter pub get)
+
+      - name: Run Pigeon code generation
+        run: |
+          dart run pigeon --input pigeons/messages.dart
+          git checkout -- example/pubspec.lock
+
+      - name: Open Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/regenerate-pigeon
+          delete-branch: true
+          commit-message: "chore: regenerate pigeon files (${{ needs.check.outputs.pigeon_version }})"
+          title: "chore: regenerate pigeon files (${{ needs.check.outputs.pigeon_version }})"
+          body: |
+            Regenerates Pigeon, FFI, and JNI bindings after `pigeon` was updated to `${{ needs.check.outputs.pigeon_version }}` in `pubspec.yaml`.
+
+            Generated via:
+            ```sh
+            dart run pigeon --input pigeons/messages.dart
+            ```
