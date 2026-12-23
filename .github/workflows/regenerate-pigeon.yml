@@ -34,7 +34,7 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
         run: |
-          PIGEON_VERSION=$(sed -nE "s/^[[:space:]]*pigeon:[[:space:]]*['\"]?([^'\"[:space:]]+)['\"]?.*/\1/p" pubspec.yaml | head -n 1)
+          PIGEON_VERSION=$(sed -nE "s/^[[:space:]]*pigeon:[[:space:]]*['\"]?([^'\"#]+)['\"]?[[:space:]]*(#.*)?$/\1/p" pubspec.yaml | head -n 1 | sed -E 's/[[:space:]]+$//')
           echo "pigeon_version=${PIGEON_VERSION}" >> "$GITHUB_OUTPUT"
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -76,9 +76,14 @@ jobs:
           cache: true
 
       - name: Install dependencies
+        id: deps
+        env:
+          FALLBACK_VERSION: ${{ needs.check.outputs.pigeon_version }}
         run: |
           flutter pub get
           (cd example && flutter pub get)
+          RESOLVED_VERSION=$(awk '/^  pigeon:$/{flag=1; next} /^  [^ ]/{flag=0} flag && /version:/{gsub(/"/, "", $2); print $2}' pubspec.lock)
+          echo "pigeon_version=${RESOLVED_VERSION:-$FALLBACK_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Run Pigeon code generation
         run: |
@@ -90,10 +95,10 @@ jobs:
         with:
           branch: chore/regenerate-pigeon
           delete-branch: true
-          commit-message: "chore: regenerate pigeon files (${{ needs.check.outputs.pigeon_version }})"
-          title: "chore: regenerate pigeon files (${{ needs.check.outputs.pigeon_version }})"
+          commit-message: "chore: regenerate pigeon files (${{ steps.deps.outputs.pigeon_version }})"
+          title: "chore: regenerate pigeon files (${{ steps.deps.outputs.pigeon_version }})"
           body: |
-            Regenerates Pigeon, FFI, and JNI bindings after `pigeon` was updated to `${{ needs.check.outputs.pigeon_version }}` in `pubspec.yaml`.
+            Regenerates Pigeon, FFI, and JNI bindings after `pigeon` was updated to `${{ steps.deps.outputs.pigeon_version }}` (`${{ needs.check.outputs.pigeon_version }}` in `pubspec.yaml`).
 
             Generated via:
             ```sh
