@@ -4,3 +4,5 @@
 *.g.kt linguist-generated=true
 *.g.swift linguist-generated=true
 *.g.m linguist-generated=true
+**/*_objc_gen/** linguist-generated=true
+**/tool/pigeon/** linguist-generated=true
