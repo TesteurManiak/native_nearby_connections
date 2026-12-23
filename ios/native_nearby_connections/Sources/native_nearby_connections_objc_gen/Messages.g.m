@@ -76,7 +76,7 @@ _ListenerTrampoline _1vrvde5_wrapListenerBlock_1pl9qdv(
     @autoreleasepool {
       _1vrvde5_BlockArgs_1pl9qdv* args = [[_1vrvde5_BlockArgs_1pl9qdv alloc] init];
       args.block = weakSelfBlock;
-
+      
       ctx->invokeListenerPortBlock(port, (__bridge_retained void*)args);
     }
   } copy];
@@ -92,14 +92,14 @@ _ListenerTrampoline _1vrvde5_wrapBlockingBlock_1pl9qdv(int64_t port, DOBJC_Conte
     @autoreleasepool {
       _1vrvde5_BlockArgs_1pl9qdv* args = [[_1vrvde5_BlockArgs_1pl9qdv alloc] init];
       args.block = weakSelfBlock;
-
+      
       directInvoke((__bridge_retained void*)args);
     }
   }, {
     @autoreleasepool {
       _1vrvde5_BlockArgs_1pl9qdv* args = [[_1vrvde5_BlockArgs_1pl9qdv alloc] init];
       args.block = weakSelfBlock;
-
+      
       ctx->invokeBlockingPortBlock(port, (__bridge_retained void*)args, waiter);
     }
   });
